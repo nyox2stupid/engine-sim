@@ -117,8 +117,11 @@ namespace {
             g_godotLoadTorque = 0.0;
             if (g_godotLoadForce != nullptr) g_godotLoadForce->setLoadTorque(0.0);
         }
-        if (!g_godotBridgeActive) return;
-        simulator->getEngine()->setThrottle(g_godotThrottle);
+        if (!g_godotBridgeActive) {
+            simulator->getEngine()->clearExternalThrottleOverride();
+            return;
+        }
+        simulator->getEngine()->setExternalThrottleOverride(g_godotThrottle);
         simulator->getEngine()->getIgnitionModule()->m_enabled = g_godotIgnition;
         simulator->m_starterMotor.m_enabled = g_godotStarter;
         // Godot owns the gearbox and clutch; keep Engine Simulator's internal

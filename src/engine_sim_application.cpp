@@ -1,3 +1,8 @@
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <cstdio>
+#include <cstring>
+
 #include "../include/engine_sim_application.h"
 
 #include "../include/piston_object.h"
@@ -23,6 +28,80 @@
 #if ATG_ENGINE_SIM_DISCORD_ENABLED
 #include "../discord/Discord.h"
 #endif
+
+// ENGINE_SIM_GODOT_BRIDGE: small localhost UDP bridge; GUI/audio remain unchanged.
+namespace {
+    SOCKET g_godotBridgeSocket = INVALID_SOCKET;
+    sockaddr_in g_godotBridgePeer = {};
+    int g_godotBridgePeerLength = sizeof(g_godotBridgePeer);
+    bool g_godotBridgeHasPeer = false;
+    bool g_godotBridgeActive = false;
+    double g_godotThrottle = 0.0;
+    bool g_godotIgnition = true;
+    bool g_godotStarter = false;
+    ULONGLONG g_godotLastPacket = 0;
+
+    void initializeGodotBridge() {
+        if (g_godotBridgeSocket != INVALID_SOCKET) return;
+        WSADATA data;
+        if (WSAStartup(MAKEWORD(2, 2), &data) != 0) return;
+        g_godotBridgeSocket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (g_godotBridgeSocket == INVALID_SOCKET) return;
+        u_long nonBlocking = 1;
+        ioctlsocket(g_godotBridgeSocket, FIONBIO, &nonBlocking);
+        sockaddr_in address = {};
+        address.sin_family = AF_INET;
+        address.sin_port = htons(27015);
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        if (bind(g_godotBridgeSocket, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == SOCKET_ERROR) {
+            closesocket(g_godotBridgeSocket);
+            g_godotBridgeSocket = INVALID_SOCKET;
+        }
+    }
+
+    void pollGodotBridge(EngineSimApplication *application) {
+        initializeGodotBridge();
+        if (g_godotBridgeSocket == INVALID_SOCKET || application->getSimulator() == nullptr) return;
+        char buffer[256] = {};
+        sockaddr_in peer = {};
+        int peerLength = sizeof(peer);
+        const int received = recvfrom(g_godotBridgeSocket, buffer, sizeof(buffer) - 1, 0,
+            reinterpret_cast<sockaddr *>(&peer), &peerLength);
+        if (received <= 0) return;
+
+        double throttle = 0.0;
+        int ignition = 1, starter = 0;
+        if (std::sscanf(buffer, "%lf %d %d", &throttle, &ignition, &starter) != 3) return;
+        g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
+        g_godotIgnition = ignition != 0;
+        g_godotStarter = starter != 0;
+        g_godotLastPacket = GetTickCount64();
+        g_godotBridgePeer = peer;
+        g_godotBridgePeerLength = peerLength;
+        g_godotBridgeHasPeer = true;
+        g_godotBridgeActive = true;
+    }
+
+    void applyGodotBridgeInput(Simulator *simulator) {
+        if (simulator == nullptr) return;
+        if (g_godotBridgeActive && GetTickCount64() - g_godotLastPacket > 1000) {
+            g_godotBridgeActive = false;
+        }
+        if (!g_godotBridgeActive) return;
+        simulator->getEngine()->setThrottle(g_godotThrottle);
+        simulator->getEngine()->getIgnitionModule()->m_enabled = g_godotIgnition;
+        simulator->m_starterMotor.m_enabled = g_godotStarter;
+    }
+
+    void sendGodotBridgeTelemetry(Simulator *simulator) {
+        if (g_godotBridgeSocket == INVALID_SOCKET || !g_godotBridgeHasPeer || simulator == nullptr) return;
+        char response[128];
+        std::snprintf(response, sizeof(response), "%.2f %.3f",
+            simulator->getEngine()->getRpm(), simulator->getFilteredDynoTorque());
+        sendto(g_godotBridgeSocket, response, static_cast<int>(std::strlen(response)), 0,
+            reinterpret_cast<const sockaddr *>(&g_godotBridgePeer), g_godotBridgePeerLength);
+    }
+}
 
 std::string EngineSimApplication::s_buildVersion = "0.1.12a";
 
@@ -229,6 +308,9 @@ void EngineSimApplication::process(float frame_dt) {
         m_displayAngle = 0.0f;
     }
 
+    pollGodotBridge(this);
+    applyGodotBridgeInput(m_simulator);
+
     m_simulator->setSimulationSpeed(speed);
 
     const double avgFramerate = clamp(m_engine.GetAverageFramerate(), 30.0f, 1000.0f);
@@ -309,6 +391,8 @@ void EngineSimApplication::process(float frame_dt) {
         (double)m_simulator->getSynthesizerInputLatency() / m_simulator->getSynthesizerInputLatencyTarget());
     m_performanceCluster->addAudioLatencySample(
         m_audioBuffer.offsetDelta(m_audioSource->GetCurrentWritePosition(), m_audioBuffer.m_writePointer) / (44100 * 0.1));
+
+    sendGodotBridgeTelemetry(m_simulator);
 }
 
 void EngineSimApplication::render() {
@@ -923,6 +1007,8 @@ void EngineSimApplication::processEngineInput() {
     const double clutch_s = dt / (dt + clutchRC);
     m_clutchPressure = m_clutchPressure * (1 - clutch_s) + m_targetClutchPressure * clutch_s;
     m_simulator->getTransmission()->setClutchPressure(m_clutchPressure);
+    pollGodotBridge(this);
+    applyGodotBridgeInput(m_simulator);
 }
 
 void EngineSimApplication::renderScene() {

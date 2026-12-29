@@ -132,7 +132,6 @@ namespace {
             outputTorque = direction * output->m_body.I * state->a_theta[bodyIndex]
                 + g_godotLoadTorque;
         }
-        if (outputTorque < 0.0) outputTorque = 0.0;
         std::snprintf(response, sizeof(response), "%.2f %.3f",
             engine->getRpm(), outputTorque);
         sendto(g_godotBridgeSocket, response, static_cast<int>(std::strlen(response)), 0,

@@ -115,6 +115,12 @@ namespace {
         simulator->getEngine()->setThrottle(g_godotThrottle);
         simulator->getEngine()->getIgnitionModule()->m_enabled = g_godotIgnition;
         simulator->m_starterMotor.m_enabled = g_godotStarter;
+        // Godot owns the gearbox and clutch; keep Engine Simulator's internal
+        // vehicle disconnected so it cannot add a second drivetrain load.
+        if (simulator->getTransmission() != nullptr) {
+            simulator->getTransmission()->changeGear(-1);
+            simulator->getTransmission()->setClutchPressure(0.0);
+        }
     }
 
     void sendGodotBridgeTelemetry(Simulator *simulator, double outputTorque) {

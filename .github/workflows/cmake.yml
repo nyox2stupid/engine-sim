@@ -65,3 +65,12 @@ jobs:
     - name: Build
       # Build your program with the given configuration
       run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}}
+
+    - name: Upload Engine Simulator executable
+      uses: actions/upload-artifact@v4
+      with:
+        name: engine-sim-windows
+        path: |
+          build/Release/engine-sim-app.exe
+        if-no-files-found: error
+        retention-days: 14

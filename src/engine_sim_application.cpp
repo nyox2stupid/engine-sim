@@ -357,6 +357,9 @@ void EngineSimApplication::process(float frame_dt) {
         ? outputDirection * outputCrankshaft->m_body.I
             * (outputOmegaEnd - outputOmegaStart) / simulationDt + g_godotLoadTorque
         : 0.0;
+    // The built-in dyno is still available in the original GUI. Add its
+    // reaction torque back as well so telemetry remains crankshaft output.
+    const double crankshaftOutputTorque = outputTorque + m_simulator->m_dyno.getTorque();
 
     m_simulator->endFrame();
 
@@ -426,7 +429,7 @@ void EngineSimApplication::process(float frame_dt) {
     m_performanceCluster->addAudioLatencySample(
         m_audioBuffer.offsetDelta(m_audioSource->GetCurrentWritePosition(), m_audioBuffer.m_writePointer) / (44100 * 0.1));
 
-    sendGodotBridgeTelemetry(m_simulator, outputTorque);
+    sendGodotBridgeTelemetry(m_simulator, crankshaftOutputTorque);
 }
 
 void EngineSimApplication::render() {

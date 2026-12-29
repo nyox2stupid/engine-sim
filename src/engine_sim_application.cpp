@@ -557,6 +557,11 @@ void EngineSimApplication::destroy() {
     m_assetManager.Destroy();
     m_engine.Destroy();
 
+    if (m_simulator != nullptr && g_godotLoadForce != nullptr) {
+        m_simulator->getSystem()->removeForceGenerator(g_godotLoadForce);
+        delete g_godotLoadForce;
+        g_godotLoadForce = nullptr;
+    }
     m_simulator->destroy();
     m_audioBuffer.destroy();
 }

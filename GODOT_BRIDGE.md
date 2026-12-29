@@ -63,3 +63,5 @@ func send_engine_input(throttle: float, ignition: bool, starter: bool) -> void:
 Put the built Engine Simulator executable and its required assets/dependencies
 where the path above points. The default engine script remains
 `assets/main.mr`.
+
+The Windows CI workflow uploads the Release executable as the `engine-sim-windows` artifact.

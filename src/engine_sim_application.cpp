@@ -43,9 +43,9 @@ namespace {
     class GodotLoadForce final : public atg_scs::ForceGenerator {
     public:
         explicit GodotLoadForce(int bodyIndex) : m_bodyIndex(bodyIndex) {}
-        void setLoadTorque(double torque) { m_loadTorque = torque < 0.0 ? 0.0 : torque; }
+        void setLoadTorque(double torque) { m_loadTorque = torque; }
         void apply(atg_scs::SystemState *state) override {
-            if (m_bodyIndex < 0 || m_bodyIndex >= state->n || m_loadTorque <= 0.0) return;
+            if (m_bodyIndex < 0 || m_bodyIndex >= state->n || std::abs(m_loadTorque) < 1e-6) return;
             const double direction = state->v_theta[m_bodyIndex] >= 0.0 ? 1.0 : -1.0;
             state->t[m_bodyIndex] -= direction * m_loadTorque;
         }
@@ -95,7 +95,7 @@ namespace {
         g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
         g_godotIgnition = ignition != 0;
         g_godotStarter = starter != 0;
-        g_godotLoadTorque = fields >= 4 ? (loadTorque < 0.0 ? 0.0 : loadTorque) : 0.0;
+        g_godotLoadTorque = fields >= 4 ? loadTorque : 0.0;
         if (g_godotLoadForce != nullptr) g_godotLoadForce->setLoadTorque(g_godotLoadTorque);
         g_godotLastPacket = GetTickCount64();
         g_godotBridgePeer = peer;

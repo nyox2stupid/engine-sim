@@ -121,7 +121,8 @@ namespace {
             simulator->getEngine()->clearExternalThrottleOverride();
             return;
         }
-        simulator->getEngine()->setExternalThrottleOverride(g_godotThrottle);
+        // Engine Simulator's intake convention is inverse: 1 = closed, 0 = open.
+        simulator->getEngine()->setExternalThrottleOverride(1.0 - g_godotThrottle);
         simulator->getEngine()->getIgnitionModule()->m_enabled = g_godotIgnition;
         simulator->m_starterMotor.m_enabled = g_godotStarter;
         // Godot owns the gearbox and clutch; keep Engine Simulator's internal

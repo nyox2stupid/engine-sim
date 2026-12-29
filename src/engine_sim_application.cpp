@@ -80,28 +80,34 @@ namespace {
     void pollGodotBridge(EngineSimApplication *application) {
         initializeGodotBridge();
         if (g_godotBridgeSocket == INVALID_SOCKET || application->getSimulator() == nullptr) return;
-        char buffer[256] = {};
-        sockaddr_in peer = {};
-        int peerLength = sizeof(peer);
-        const int received = recvfrom(g_godotBridgeSocket, buffer, sizeof(buffer) - 1, 0,
-            reinterpret_cast<sockaddr *>(&peer), &peerLength);
-        if (received <= 0) return;
 
-        double throttle = 0.0;
-        int ignition = 1, starter = 0;
-        double loadTorque = 0.0;
-        const int fields = std::sscanf(buffer, "%lf %d %d %lf", &throttle, &ignition, &starter, &loadTorque);
-        if (fields < 3) return;
-        g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
-        g_godotIgnition = ignition != 0;
-        g_godotStarter = starter != 0;
-        g_godotLoadTorque = fields >= 4 ? loadTorque : 0.0;
-        if (g_godotLoadForce != nullptr) g_godotLoadForce->setLoadTorque(g_godotLoadTorque);
-        g_godotLastPacket = GetTickCount64();
-        g_godotBridgePeer = peer;
-        g_godotBridgePeerLength = peerLength;
-        g_godotBridgeHasPeer = true;
-        g_godotBridgeActive = true;
+        // Drain the socket so a faster Godot physics loop cannot build a queue
+        // of stale throttle/load commands behind the Engine Simulator frame rate.
+        while (true) {
+            char buffer[256] = {};
+            sockaddr_in peer = {};
+            int peerLength = sizeof(peer);
+            const int received = recvfrom(g_godotBridgeSocket, buffer, sizeof(buffer) - 1, 0,
+                reinterpret_cast<sockaddr *>(&peer), &peerLength);
+            if (received <= 0) break;
+
+            double throttle = 0.0;
+            int ignition = 1, starter = 0;
+            double loadTorque = 0.0;
+            const int fields = std::sscanf(buffer, "%lf %d %d %lf", &throttle, &ignition, &starter, &loadTorque);
+            if (fields < 3) continue;
+
+            g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
+            g_godotIgnition = ignition != 0;
+            g_godotStarter = starter != 0;
+            g_godotLoadTorque = fields >= 4 ? loadTorque : 0.0;
+            if (g_godotLoadForce != nullptr) g_godotLoadForce->setLoadTorque(g_godotLoadTorque);
+            g_godotLastPacket = GetTickCount64();
+            g_godotBridgePeer = peer;
+            g_godotBridgePeerLength = peerLength;
+            g_godotBridgeHasPeer = true;
+            g_godotBridgeActive = true;
+        }
     }
 
     void applyGodotBridgeInput(Simulator *simulator) {

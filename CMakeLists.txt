@@ -276,6 +276,7 @@ add_executable(engine-sim-app WIN32
 
 target_link_libraries(engine-sim-app
     engine-sim
+    ws2_32
 )
 
 if (DTV)

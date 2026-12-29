@@ -117,23 +117,11 @@ namespace {
         simulator->m_starterMotor.m_enabled = g_godotStarter;
     }
 
-    void sendGodotBridgeTelemetry(Simulator *simulator) {
+    void sendGodotBridgeTelemetry(Simulator *simulator, double outputTorque) {
         if (g_godotBridgeSocket == INVALID_SOCKET || !g_godotBridgeHasPeer || simulator == nullptr) return;
         char response[128];
-        Engine *engine = simulator->getEngine();
-        Crankshaft *output = engine->getOutputCrankshaft();
-        double outputTorque = 0.0;
-        const atg_scs::SystemState *state = simulator->getSystem()->state();
-        const int bodyIndex = output->m_body.index;
-        if (bodyIndex >= 0 && bodyIndex < state->n) {
-            const double direction = state->v_theta[bodyIndex] >= 0.0 ? 1.0 : -1.0;
-            // Reconstruct crankshaft torque from measured angular acceleration
-            // and add back the externally applied Godot clutch load.
-            outputTorque = direction * output->m_body.I * state->a_theta[bodyIndex]
-                + g_godotLoadTorque;
-        }
         std::snprintf(response, sizeof(response), "%.2f %.3f",
-            engine->getRpm(), outputTorque);
+            simulator->getEngine()->getRpm(), outputTorque);
         sendto(g_godotBridgeSocket, response, static_cast<int>(std::strlen(response)), 0,
             reinterpret_cast<const sockaddr *>(&g_godotBridgePeer), g_godotBridgePeerLength);
     }
@@ -350,7 +338,10 @@ void EngineSimApplication::process(float frame_dt) {
     m_simulator->setSimulationSpeed(speed);
 
     const double avgFramerate = clamp(m_engine.GetAverageFramerate(), 30.0f, 1000.0f);
-    m_simulator->startFrame(1 / avgFramerate);
+    const double frameDt = 1.0 / avgFramerate;
+    Crankshaft *outputCrankshaft = m_simulator->getEngine()->getOutputCrankshaft();
+    const double outputOmegaStart = outputCrankshaft->m_body.v_theta;
+    m_simulator->startFrame(frameDt);
 
     auto proc_t0 = std::chrono::steady_clock::now();
     const int iterationCount = m_simulator->getFrameIterationCount();
@@ -359,6 +350,13 @@ void EngineSimApplication::process(float frame_dt) {
     }
 
     auto proc_t1 = std::chrono::steady_clock::now();
+    const double outputOmegaEnd = outputCrankshaft->m_body.v_theta;
+    const double simulationDt = frameDt * speed;
+    const double outputDirection = outputOmegaEnd >= 0.0 ? 1.0 : -1.0;
+    const double outputTorque = simulationDt > 0.0
+        ? outputDirection * outputCrankshaft->m_body.I
+            * (outputOmegaEnd - outputOmegaStart) / simulationDt + g_godotLoadTorque
+        : 0.0;
 
     m_simulator->endFrame();
 
@@ -428,7 +426,7 @@ void EngineSimApplication::process(float frame_dt) {
     m_performanceCluster->addAudioLatencySample(
         m_audioBuffer.offsetDelta(m_audioSource->GetCurrentWritePosition(), m_audioBuffer.m_writePointer) / (44100 * 0.1));
 
-    sendGodotBridgeTelemetry(m_simulator);
+    sendGodotBridgeTelemetry(m_simulator, outputTorque);
 }
 
 void EngineSimApplication::render() {

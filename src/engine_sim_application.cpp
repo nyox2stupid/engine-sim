@@ -108,6 +108,8 @@ namespace {
         if (simulator == nullptr) return;
         if (g_godotBridgeActive && GetTickCount64() - g_godotLastPacket > 1000) {
             g_godotBridgeActive = false;
+            g_godotLoadTorque = 0.0;
+            if (g_godotLoadForce != nullptr) g_godotLoadForce->setLoadTorque(0.0);
         }
         if (!g_godotBridgeActive) return;
         simulator->getEngine()->setThrottle(g_godotThrottle);

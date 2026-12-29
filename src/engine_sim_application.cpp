@@ -2,6 +2,7 @@
 #include <ws2tcpip.h>
 #include <cstdio>
 #include <cstring>
+#include <cmath>
 
 #include "../include/engine_sim_application.h"
 
@@ -37,6 +38,23 @@ namespace {
     bool g_godotBridgeHasPeer = false;
     bool g_godotBridgeActive = false;
     double g_godotThrottle = 0.0;
+    double g_godotLoadTorque = 0.0;
+
+    class GodotLoadForce final : public atg_scs::ForceGenerator {
+    public:
+        explicit GodotLoadForce(int bodyIndex) : m_bodyIndex(bodyIndex) {}
+        void setLoadTorque(double torque) { m_loadTorque = torque < 0.0 ? 0.0 : torque; }
+        void apply(atg_scs::SystemState *state) override {
+            if (m_bodyIndex < 0 || m_bodyIndex >= state->n || m_loadTorque <= 0.0) return;
+            const double direction = state->v_theta[m_bodyIndex] >= 0.0 ? 1.0 : -1.0;
+            state->t[m_bodyIndex] -= direction * m_loadTorque;
+        }
+    private:
+        int m_bodyIndex;
+        double m_loadTorque = 0.0;
+    };
+
+    GodotLoadForce *g_godotLoadForce = nullptr;
     bool g_godotIgnition = true;
     bool g_godotStarter = false;
     ULONGLONG g_godotLastPacket = 0;
@@ -71,10 +89,14 @@ namespace {
 
         double throttle = 0.0;
         int ignition = 1, starter = 0;
-        if (std::sscanf(buffer, "%lf %d %d", &throttle, &ignition, &starter) != 3) return;
+        double loadTorque = 0.0;
+        const int fields = std::sscanf(buffer, "%lf %d %d %lf", &throttle, &ignition, &starter, &loadTorque);
+        if (fields < 3) return;
         g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
         g_godotIgnition = ignition != 0;
         g_godotStarter = starter != 0;
+        g_godotLoadTorque = fields >= 4 ? (loadTorque < 0.0 ? 0.0 : loadTorque) : 0.0;
+        if (g_godotLoadForce != nullptr) g_godotLoadForce->setLoadTorque(g_godotLoadTorque);
         g_godotLastPacket = GetTickCount64();
         g_godotBridgePeer = peer;
         g_godotBridgePeerLength = peerLength;
@@ -96,8 +118,21 @@ namespace {
     void sendGodotBridgeTelemetry(Simulator *simulator) {
         if (g_godotBridgeSocket == INVALID_SOCKET || !g_godotBridgeHasPeer || simulator == nullptr) return;
         char response[128];
+        Engine *engine = simulator->getEngine();
+        Crankshaft *output = engine->getOutputCrankshaft();
+        double outputTorque = 0.0;
+        const atg_scs::SystemState *state = simulator->getSystem()->state();
+        const int bodyIndex = output->m_body.index;
+        if (bodyIndex >= 0 && bodyIndex < state->n) {
+            const double direction = state->v_theta[bodyIndex] >= 0.0 ? 1.0 : -1.0;
+            // Reconstruct crankshaft torque from measured angular acceleration
+            // and add back the externally applied Godot clutch load.
+            outputTorque = direction * output->m_body.I * state->a_theta[bodyIndex]
+                + g_godotLoadTorque;
+        }
+        if (outputTorque < 0.0) outputTorque = 0.0;
         std::snprintf(response, sizeof(response), "%.2f %.3f",
-            simulator->getEngine()->getRpm(), simulator->getFilteredDynoTorque());
+            engine->getRpm(), outputTorque);
         sendto(g_godotBridgeSocket, response, static_cast<int>(std::strlen(response)), 0,
             reinterpret_cast<const sockaddr *>(&g_godotBridgePeer), g_godotBridgePeerLength);
     }
@@ -526,6 +561,11 @@ void EngineSimApplication::loadEngine(
     destroyObjects();
 
     if (m_simulator != nullptr) {
+        if (g_godotLoadForce != nullptr) {
+            m_simulator->getSystem()->removeForceGenerator(g_godotLoadForce);
+            delete g_godotLoadForce;
+            g_godotLoadForce = nullptr;
+        }
         m_simulator->releaseSimulation();
         delete m_simulator;
     }
@@ -559,6 +599,10 @@ void EngineSimApplication::loadEngine(
     }
 
     createObjects(engine);
+
+    // Couple Godot's clutch reaction torque into the actual output crankshaft.
+    g_godotLoadForce = new GodotLoadForce(engine->getOutputCrankshaft()->m_body.index);
+    m_simulator->getSystem()->addForceGenerator(g_godotLoadForce);
 
     m_viewParameters.Layer1 = engine->getMaxDepth();
     engine->calculateDisplacement();

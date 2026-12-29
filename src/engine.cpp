@@ -35,6 +35,8 @@ Engine::Engine() {
 
     m_throttle = nullptr;
     m_throttleValue = 0.0;
+    m_externalThrottleOverrideEnabled = false;
+    m_externalThrottleOverride = 0.0;
 
     m_initialSimulationFrequency = 10000.0;
     m_initialHighFrequencyGain = 0.01;
@@ -150,6 +152,15 @@ void Engine::setThrottle(double throttle) {
     }
 
     m_throttleValue = throttle;
+}
+
+void Engine::setExternalThrottleOverride(double throttle) {
+    m_externalThrottleOverride = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
+    m_externalThrottleOverrideEnabled = true;
+}
+
+void Engine::clearExternalThrottleOverride() {
+    m_externalThrottleOverrideEnabled = false;
 }
 
 double Engine::getThrottle() const {
@@ -300,6 +311,11 @@ double Engine::getIntakeFlowRate() const {
 
 void Engine::update(double dt) {
     m_throttle->update(dt, this);
+    // The throttle linkage normally writes its own position during update.
+    // Re-apply the external command afterwards so it remains authoritative.
+    if (m_externalThrottleOverrideEnabled) {
+        setThrottle(m_externalThrottleOverride);
+    }
 }
 
 double Engine::getManifoldPressure() const {

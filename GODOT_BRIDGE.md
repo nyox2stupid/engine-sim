@@ -8,15 +8,14 @@ UDP localhost port **27015** for Godot control packets.
 Send an ASCII datagram to 127.0.0.1:27015:
 
 ~~~text
-<throttle 0..1> <ignition 0|1> <starter 0|1> <gear> <clutch_pressure 0..1> <vehicle_speed_m_s>
+<throttle 0..1> <ignition 0|1> <starter 0|1> <gear> <clutch_pressure 0..1> <driven_wheel_omega_rad_s>
 ~~~
 
 Gear is zero-based for forward gears (**0 = first gear**, **1 = second gear**,
 etc.); **-1 = neutral**. Clutch pressure is **0 = disengaged** and
-**1 = fully engaged**. Vehicle speed is signed in m/s along the car's forward
-axis.
+**1 = fully engaged**. Driven-wheel angular speed is the signed average rear-wheel speed in rad/s.
 
-Example: `0.65 1 0 2 0.85 12.4`
+Example: `0.65 1 0 2 0.85 -42.0`
 
 Four-field packets from the older bridge remain accepted as
 `throttle ignition starter clutch_load_torque_nm`.
@@ -24,12 +23,12 @@ Four-field packets from the older bridge remain accepted as
 The simulator replies to the sender with:
 
 ~~~text
-<rpm> <clutch_output_torque_nm>
+<rpm> <wheel_output_torque_nm>
 ~~~
 
-RPM is the Engine Simulator crankshaft speed. Torque is the reaction torque
-measured at the Engine Simulator clutch/gearbox connection, before Godot applies
-its final-drive and differential model.
+RPM is the Engine Simulator crankshaft speed. Torque is measured at the clutch/gearbox connection and multiplied by the
+selected Engine Simulator gear ratio and differential ratio. It is the combined
+rear-axle torque; Godot applies its differential split and tire forces.
 
 Godot must keep sending control packets. If no valid packet arrives for one
 second, the bridge clears external loads and stops overriding the simulator's
@@ -53,7 +52,7 @@ func send_engine_input(
     starter: bool,
     gear: int,
     clutch_pressure: float,
-    vehicle_speed: float
+    driven_wheel_omega: float
 ) -> void:
     var packet := "%f %d %d %d %f %f" % [
         clampf(throttle, 0.0, 1.0),
@@ -61,7 +60,7 @@ func send_engine_input(
         int(starter),
         gear,
         clampf(clutch_pressure, 0.0, 1.0),
-        vehicle_speed
+        driven_wheel_omega
     ]
     engine_udp.put_packet(packet.to_ascii_buffer())
 

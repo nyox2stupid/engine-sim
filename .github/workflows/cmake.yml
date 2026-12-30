@@ -5,6 +5,10 @@ on:
   pull_request:
     branches: [ "master" ]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 env:
   BUILD_TYPE: Release
 
@@ -41,8 +45,34 @@ jobs:
     - name: Install SDL2 dependencies
       run: vcpkg install sdl2:x64-windows sdl2-image:x64-windows
 
+    - name: Install Flex and Bison
+      shell: pwsh
+      env:
+        WFB_VERSION: '2.5.24'
+        WFB_SHA256: '39c6086ce211d5415500acc5ed2d8939861ca1696aee48909c7f6daf5122b505'
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        $url = "https://github.com/lexxmark/winflexbison/releases/download/v$env:WFB_VERSION/win_flex_bison-$env:WFB_VERSION.zip"
+        $zip = Join-Path $env:RUNNER_TEMP 'win_flex_bison.zip'
+        $tools = Join-Path $env:RUNNER_TEMP 'winflexbison'
+        Invoke-WebRequest -Uri $url -OutFile $zip
+        $actualHash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actualHash -ne $env:WFB_SHA256) {
+          throw "WinFlexBison checksum mismatch: $actualHash"
+        }
+        Expand-Archive -Path $zip -DestinationPath $tools -Force
+        $flex = Join-Path $tools 'win_flex.exe'
+        $bison = Join-Path $tools 'win_bison.exe'
+        if (!(Test-Path $flex) -or !(Test-Path $bison)) {
+          throw "WinFlexBison executables were not found in $tools"
+        }
+        "FLEX_EXECUTABLE=$flex" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        "BISON_EXECUTABLE=$bison" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        "FLEX_INCLUDE_DIR=$tools" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
     - name: Configure CMake
-      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" "-DCMAKE_PREFIX_PATH=C:/vcpkg/installed/x64-windows"
+      run: cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" "-DCMAKE_PREFIX_PATH=C:/vcpkg/installed/x64-windows" "-DFLEX_EXECUTABLE=${{ env.FLEX_EXECUTABLE }}" "-DBISON_EXECUTABLE=${{ env.BISON_EXECUTABLE }}" "-DFLEX_INCLUDE_DIR=${{ env.FLEX_INCLUDE_DIR }}"
       env:
         BOOST_ROOT: ${{ steps.install-boost.outputs.BOOST_ROOT }}
 

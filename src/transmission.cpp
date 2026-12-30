@@ -13,6 +13,10 @@ Transmission::Transmission() {
     m_rotatingMass = nullptr;
     m_vehicle = nullptr;
     m_clutchPressure = 0.0;
+    m_externalGearRatio = 0.0;
+    m_externalGearRatioActive = false;
+    m_externalMaxClutchTorque = 0.0;
+    m_externalMaxClutchTorqueActive = false;
 }
 
 Transmission::~Transmission() {
@@ -36,8 +40,10 @@ void Transmission::update(double dt) {
         m_clutchConstraint.m_maxTorque = 0;
     }
     else {
-        m_clutchConstraint.m_minTorque = -m_maxClutchTorque * m_clutchPressure;
-        m_clutchConstraint.m_maxTorque = m_maxClutchTorque * m_clutchPressure;
+        const double maxClutchTorque = m_externalMaxClutchTorqueActive
+            ? m_externalMaxClutchTorque : m_maxClutchTorque;
+        m_clutchConstraint.m_minTorque = -maxClutchTorque * m_clutchPressure;
+        m_clutchConstraint.m_maxTorque = maxClutchTorque * m_clutchPressure;
     }
 }
 
@@ -57,10 +63,10 @@ void Transmission::addToSystem(
 }
 
 void Transmission::changeGear(int newGear) {
-    if (newGear < -1 || newGear >= m_gearCount) return;
+    if (newGear < -2 || newGear >= m_gearCount) return;
     else if (newGear != -1) {
         const double m_car = m_vehicle->getMass();
-        const double gear_ratio = m_gearRatios[newGear];
+        const double gear_ratio = newGear == -2 ? -m_gearRatios[0] : m_gearRatios[newGear];
         const double diff_ratio = m_vehicle->getDiffRatio();
         const double tire_radius = m_vehicle->getTireRadius();
         const double f = tire_radius / (diff_ratio * gear_ratio);

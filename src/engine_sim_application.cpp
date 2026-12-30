@@ -2,6 +2,7 @@
 #include <ws2tcpip.h>
 #include <cstdio>
 #include <cstring>
+#include <cmath>
 
 #include "../include/engine_sim_application.h"
 
@@ -37,6 +38,30 @@ namespace {
     bool g_godotBridgeHasPeer = false;
     bool g_godotBridgeActive = false;
     double g_godotThrottle = 0.0;
+    double g_godotLoadTorque = 0.0;
+    int g_godotGear = -1;
+    double g_godotClutchPressure = 0.0;
+    double g_godotWheelOmega = 0.0;
+    double g_godotGearRatio = 0.0;
+    double g_godotFinalDriveRatio = 0.0;
+    double g_godotWheelRadius = 0.0;
+    double g_godotMaxClutchTorque = 0.0;
+
+    class GodotLoadForce final : public atg_scs::ForceGenerator {
+    public:
+        explicit GodotLoadForce(int bodyIndex) : m_bodyIndex(bodyIndex) {}
+        void setLoadTorque(double torque) { m_loadTorque = torque; }
+        void apply(atg_scs::SystemState *state) override {
+            if (m_bodyIndex < 0 || m_bodyIndex >= state->n || std::abs(m_loadTorque) < 1e-6) return;
+            const double direction = state->v_theta[m_bodyIndex] >= 0.0 ? 1.0 : -1.0;
+            state->t[m_bodyIndex] -= direction * m_loadTorque;
+        }
+    private:
+        int m_bodyIndex;
+        double m_loadTorque = 0.0;
+    };
+
+    GodotLoadForce *g_godotLoadForce = nullptr;
     bool g_godotIgnition = true;
     bool g_godotStarter = false;
     ULONGLONG g_godotLastPacket = 0;
@@ -62,42 +87,109 @@ namespace {
     void pollGodotBridge(EngineSimApplication *application) {
         initializeGodotBridge();
         if (g_godotBridgeSocket == INVALID_SOCKET || application->getSimulator() == nullptr) return;
-        char buffer[256] = {};
-        sockaddr_in peer = {};
-        int peerLength = sizeof(peer);
-        const int received = recvfrom(g_godotBridgeSocket, buffer, sizeof(buffer) - 1, 0,
-            reinterpret_cast<sockaddr *>(&peer), &peerLength);
-        if (received <= 0) return;
 
-        double throttle = 0.0;
-        int ignition = 1, starter = 0;
-        if (std::sscanf(buffer, "%lf %d %d", &throttle, &ignition, &starter) != 3) return;
-        g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
-        g_godotIgnition = ignition != 0;
-        g_godotStarter = starter != 0;
-        g_godotLastPacket = GetTickCount64();
-        g_godotBridgePeer = peer;
-        g_godotBridgePeerLength = peerLength;
-        g_godotBridgeHasPeer = true;
-        g_godotBridgeActive = true;
+        // Drain the socket so a faster Godot physics loop cannot build a queue
+        // of stale throttle/load commands behind the Engine Simulator frame rate.
+        while (true) {
+            char buffer[256] = {};
+            sockaddr_in peer = {};
+            int peerLength = sizeof(peer);
+            const int received = recvfrom(g_godotBridgeSocket, buffer, sizeof(buffer) - 1, 0,
+                reinterpret_cast<sockaddr *>(&peer), &peerLength);
+            if (received <= 0) break;
+
+            double throttle = 0.0;
+            int ignition = 1, starter = 0;
+            double field4 = 0.0;
+            double clutchPressure = 0.0;
+            double wheelOmega = 0.0;
+            double gearRatio = 0.0;
+            double finalDriveRatio = 0.0;
+            double wheelRadius = 0.0;
+            double maxClutchTorque = 0.0;
+            const int fields = std::sscanf(buffer, "%lf %d %d %lf %lf %lf %lf %lf %lf %lf",
+                &throttle, &ignition, &starter, &field4, &clutchPressure, &wheelOmega,
+                &gearRatio, &finalDriveRatio, &wheelRadius, &maxClutchTorque);
+            if (fields < 3) continue;
+
+            g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
+            g_godotIgnition = ignition != 0;
+            g_godotStarter = starter != 0;
+            // Ten-field packets synchronize Godot's active ratio, final drive, wheel radius,
+            // and clutch capacity. Older six- and four-field bridge packets remain accepted.
+            if (fields >= 6) {
+                g_godotGear = static_cast<int>(field4);
+                g_godotClutchPressure = clutchPressure < 0.0 ? 0.0 : (clutchPressure > 1.0 ? 1.0 : clutchPressure);
+                g_godotWheelOmega = wheelOmega;
+                if (fields >= 9 && gearRatio != 0.0 && finalDriveRatio > 0.0 && wheelRadius > 0.0) {
+                    g_godotGearRatio = gearRatio;
+                    g_godotFinalDriveRatio = finalDriveRatio;
+                    g_godotWheelRadius = wheelRadius;
+                }
+                if (fields >= 10 && maxClutchTorque > 0.0) g_godotMaxClutchTorque = maxClutchTorque;
+                g_godotLoadTorque = 0.0;
+            }
+            else {
+                g_godotLoadTorque = fields >= 4 ? field4 : 0.0;
+            }
+            if (g_godotLoadForce != nullptr) g_godotLoadForce->setLoadTorque(g_godotLoadTorque);
+            g_godotLastPacket = GetTickCount64();
+            g_godotBridgePeer = peer;
+            g_godotBridgePeerLength = peerLength;
+            g_godotBridgeHasPeer = true;
+            g_godotBridgeActive = true;
+        }
     }
 
     void applyGodotBridgeInput(Simulator *simulator) {
         if (simulator == nullptr) return;
         if (g_godotBridgeActive && GetTickCount64() - g_godotLastPacket > 1000) {
             g_godotBridgeActive = false;
+            g_godotLoadTorque = 0.0;
+            if (g_godotLoadForce != nullptr) g_godotLoadForce->setLoadTorque(0.0);
+            if (simulator->getTransmission() != nullptr) {
+                simulator->getTransmission()->changeGear(-1);
+                simulator->getTransmission()->setClutchPressure(0.0);
+            }
         }
-        if (!g_godotBridgeActive) return;
-        simulator->getEngine()->setThrottle(g_godotThrottle);
+        if (!g_godotBridgeActive) {
+            simulator->getEngine()->clearExternalThrottleOverride();
+            return;
+        }
+        // Engine Simulator's intake convention is inverse: 1 = closed, 0 = open.
+        simulator->getEngine()->setExternalThrottleOverride(1.0 - g_godotThrottle);
         simulator->getEngine()->getIgnitionModule()->m_enabled = g_godotIgnition;
         simulator->m_starterMotor.m_enabled = g_godotStarter;
+        // Godot supplies driven-wheel speed, while Engine Simulator owns
+        // gear selection and clutch torque transfer.
+        if (simulator->getTransmission() != nullptr) {
+            Transmission *transmission = simulator->getTransmission();
+            Vehicle *vehicle = simulator->getVehicle();
+            if (g_godotGearRatio != 0.0) transmission->setExternalGearRatio(g_godotGearRatio);
+            if (g_godotMaxClutchTorque > 0.0) transmission->setExternalMaxClutchTorque(g_godotMaxClutchTorque);
+            if (vehicle != nullptr && g_godotFinalDriveRatio > 0.0 && g_godotWheelRadius > 0.0) {
+                vehicle->setExternalDrivetrain(g_godotFinalDriveRatio, g_godotWheelRadius);
+            }
+            if (g_godotGear < -2 || g_godotGear >= transmission->getGearCount()) g_godotGear = -1;
+            if (transmission->getGear() != g_godotGear) {
+                transmission->changeGear(g_godotGear);
+            }
+            transmission->setClutchPressure(g_godotClutchPressure);
+            if (g_godotGear != -1) simulator->setExternalDrivenWheelSpeed(g_godotWheelOmega);
+        }
     }
 
     void sendGodotBridgeTelemetry(Simulator *simulator) {
         if (g_godotBridgeSocket == INVALID_SOCKET || !g_godotBridgeHasPeer || simulator == nullptr) return;
+        const double engineTorque = (simulator->getTransmission() != nullptr)
+            ? simulator->getTransmission()->getClutchTorque()
+            : 0.0;
+        const double wheelTorque = (simulator->getTransmission() != nullptr)
+            ? simulator->getTransmission()->getClutchOutputTorque()
+            : 0.0;
         char response[128];
-        std::snprintf(response, sizeof(response), "%.2f %.3f",
-            simulator->getEngine()->getRpm(), simulator->getFilteredDynoTorque());
+        std::snprintf(response, sizeof(response), "%.2f %.3f %.3f",
+            simulator->getEngine()->getRpm(), engineTorque, wheelTorque);
         sendto(g_godotBridgeSocket, response, static_cast<int>(std::strlen(response)), 0,
             reinterpret_cast<const sockaddr *>(&g_godotBridgePeer), g_godotBridgePeerLength);
     }
@@ -314,7 +406,8 @@ void EngineSimApplication::process(float frame_dt) {
     m_simulator->setSimulationSpeed(speed);
 
     const double avgFramerate = clamp(m_engine.GetAverageFramerate(), 30.0f, 1000.0f);
-    m_simulator->startFrame(1 / avgFramerate);
+    const double frameDt = 1.0 / avgFramerate;
+    m_simulator->startFrame(frameDt);
 
     auto proc_t0 = std::chrono::steady_clock::now();
     const int iterationCount = m_simulator->getFrameIterationCount();
@@ -323,7 +416,6 @@ void EngineSimApplication::process(float frame_dt) {
     }
 
     auto proc_t1 = std::chrono::steady_clock::now();
-
     m_simulator->endFrame();
 
     auto duration = proc_t1 - proc_t0;
@@ -514,6 +606,11 @@ void EngineSimApplication::destroy() {
     m_assetManager.Destroy();
     m_engine.Destroy();
 
+    if (m_simulator != nullptr && g_godotLoadForce != nullptr) {
+        m_simulator->getSystem()->removeForceGenerator(g_godotLoadForce);
+        delete g_godotLoadForce;
+        g_godotLoadForce = nullptr;
+    }
     m_simulator->destroy();
     m_audioBuffer.destroy();
 }
@@ -526,6 +623,11 @@ void EngineSimApplication::loadEngine(
     destroyObjects();
 
     if (m_simulator != nullptr) {
+        if (g_godotLoadForce != nullptr) {
+            m_simulator->getSystem()->removeForceGenerator(g_godotLoadForce);
+            delete g_godotLoadForce;
+            g_godotLoadForce = nullptr;
+        }
         m_simulator->releaseSimulation();
         delete m_simulator;
     }
@@ -559,6 +661,10 @@ void EngineSimApplication::loadEngine(
     }
 
     createObjects(engine);
+
+    // Couple Godot's clutch reaction torque into the actual output crankshaft.
+    g_godotLoadForce = new GodotLoadForce(engine->getOutputCrankshaft()->m_body.index);
+    m_simulator->getSystem()->addForceGenerator(g_godotLoadForce);
 
     m_viewParameters.Layer1 = engine->getMaxDepth();
     engine->calculateDisplacement();

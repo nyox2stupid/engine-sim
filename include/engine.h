@@ -60,6 +60,8 @@ class Engine : public Part {
         virtual double getSpeedControl();
         virtual void setThrottle(double throttle);
         virtual double getThrottle() const;
+        void setExternalThrottleOverride(double throttle);
+        void clearExternalThrottleOverride();
         virtual double getThrottlePlateAngle() const;
         virtual void calculateDisplacement();
         double getDisplacement() const { return m_displacement; }
@@ -148,6 +150,8 @@ class Engine : public Part {
         Throttle *m_throttle;
 
         double m_throttleValue;
+        bool m_externalThrottleOverrideEnabled;
+        double m_externalThrottleOverride;
         double m_displacement;
 };
 

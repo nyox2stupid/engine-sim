@@ -15,6 +15,8 @@ Transmission::Transmission() {
     m_clutchPressure = 0.0;
     m_externalGearRatio = 0.0;
     m_externalGearRatioActive = false;
+    m_externalMaxClutchTorque = 0.0;
+    m_externalMaxClutchTorqueActive = false;
 }
 
 Transmission::~Transmission() {
@@ -38,8 +40,10 @@ void Transmission::update(double dt) {
         m_clutchConstraint.m_maxTorque = 0;
     }
     else {
-        m_clutchConstraint.m_minTorque = -m_maxClutchTorque * m_clutchPressure;
-        m_clutchConstraint.m_maxTorque = m_maxClutchTorque * m_clutchPressure;
+        const double maxClutchTorque = m_externalMaxClutchTorqueActive
+            ? m_externalMaxClutchTorque : m_maxClutchTorque;
+        m_clutchConstraint.m_minTorque = -maxClutchTorque * m_clutchPressure;
+        m_clutchConstraint.m_maxTorque = maxClutchTorque * m_clutchPressure;
     }
 }
 

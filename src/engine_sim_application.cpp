@@ -39,6 +39,9 @@ namespace {
     bool g_godotBridgeActive = false;
     double g_godotThrottle = 0.0;
     double g_godotLoadTorque = 0.0;
+    int g_godotGear = -1;
+    double g_godotClutchPressure = 0.0;
+    double g_godotVehicleSpeed = 0.0;
 
     class GodotLoadForce final : public atg_scs::ForceGenerator {
     public:
@@ -94,13 +97,27 @@ namespace {
             double throttle = 0.0;
             int ignition = 1, starter = 0;
             double loadTorque = 0.0;
-            const int fields = std::sscanf(buffer, "%lf %d %d %lf", &throttle, &ignition, &starter, &loadTorque);
+            int gear = -1;
+            double clutchPressure = 0.0;
+            double vehicleSpeed = 0.0;
+            const int fields = std::sscanf(buffer, "%lf %d %d %lf %lf %lf",
+                &throttle, &ignition, &starter, &gear, &clutchPressure, &vehicleSpeed);
             if (fields < 3) continue;
 
             g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
             g_godotIgnition = ignition != 0;
             g_godotStarter = starter != 0;
-            g_godotLoadTorque = fields >= 4 ? loadTorque : 0.0;
+            // Six-field packets use Engine Simulator's own gearbox and clutch.
+            // Four-field packets remain accepted for older Godot bridge builds.
+            if (fields >= 6) {
+                g_godotGear = gear;
+                g_godotClutchPressure = clutchPressure < 0.0 ? 0.0 : (clutchPressure > 1.0 ? 1.0 : clutchPressure);
+                g_godotVehicleSpeed = vehicleSpeed;
+                g_godotLoadTorque = 0.0;
+            }
+            else {
+                g_godotLoadTorque = fields >= 4 ? loadTorque : 0.0;
+            }
             if (g_godotLoadForce != nullptr) g_godotLoadForce->setLoadTorque(g_godotLoadTorque);
             g_godotLastPacket = GetTickCount64();
             g_godotBridgePeer = peer;
@@ -125,11 +142,17 @@ namespace {
         simulator->getEngine()->setExternalThrottleOverride(1.0 - g_godotThrottle);
         simulator->getEngine()->getIgnitionModule()->m_enabled = g_godotIgnition;
         simulator->m_starterMotor.m_enabled = g_godotStarter;
-        // Godot owns the gearbox and clutch; keep Engine Simulator's internal
-        // vehicle disconnected so it cannot add a second drivetrain load.
+        // Godot supplies the real vehicle speed, while Engine Simulator owns
+        // gear selection and clutch torque transfer.
         if (simulator->getTransmission() != nullptr) {
-            simulator->getTransmission()->changeGear(-1);
-            simulator->getTransmission()->setClutchPressure(0.0);
+            Transmission *transmission = simulator->getTransmission();
+            if (g_godotGear < -1) g_godotGear = -1;
+            if (g_godotGear >= 0 && g_godotGear >= 32) g_godotGear = -1;
+            if (transmission->getGear() != g_godotGear) {
+                transmission->changeGear(g_godotGear);
+            }
+            transmission->setClutchPressure(g_godotClutchPressure);
+            if (g_godotGear >= 0) simulator->setExternalVehicleSpeed(g_godotVehicleSpeed);
         }
     }
 

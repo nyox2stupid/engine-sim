@@ -41,7 +41,7 @@ namespace {
     double g_godotLoadTorque = 0.0;
     int g_godotGear = -1;
     double g_godotClutchPressure = 0.0;
-    double g_godotVehicleSpeed = 0.0;
+    double g_godotWheelOmega = 0.0;
 
     class GodotLoadForce final : public atg_scs::ForceGenerator {
     public:
@@ -111,7 +111,7 @@ namespace {
             if (fields >= 6) {
                 g_godotGear = static_cast<int>(field4);
                 g_godotClutchPressure = clutchPressure < 0.0 ? 0.0 : (clutchPressure > 1.0 ? 1.0 : clutchPressure);
-                g_godotVehicleSpeed = vehicleSpeed;
+                g_godotWheelOmega = vehicleSpeed;
                 g_godotLoadTorque = 0.0;
             }
             else {
@@ -150,7 +150,7 @@ namespace {
                 transmission->changeGear(g_godotGear);
             }
             transmission->setClutchPressure(g_godotClutchPressure);
-            if (g_godotGear >= 0) simulator->setExternalVehicleSpeed(g_godotVehicleSpeed);
+            if (g_godotGear >= 0) simulator->setExternalDrivenWheelSpeed(g_godotWheelOmega);
         }
     }
 
@@ -467,7 +467,7 @@ void EngineSimApplication::process(float frame_dt) {
         m_audioBuffer.offsetDelta(m_audioSource->GetCurrentWritePosition(), m_audioBuffer.m_writePointer) / (44100 * 0.1));
 
     const double godotDriveTorque = (m_simulator->getTransmission() != nullptr)
-        ? m_simulator->getTransmission()->getClutchTorque()
+        ? m_simulator->getTransmission()->getClutchOutputTorque()
         : 0.0;
     sendGodotBridgeTelemetry(m_simulator, godotDriveTorque);
 }

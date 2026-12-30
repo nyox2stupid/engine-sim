@@ -54,23 +54,6 @@ void Simulator::loadSimulation(Engine *engine, Vehicle *vehicle, Transmission *t
     m_transmission = transmission;
 }
 
-void Simulator::setExternalVehicleSpeed(double speed) {
-    if (m_vehicleMass.I <= 1e-9 || m_vehicleMass.m <= 0.0) return;
-    // Engine Simulator defines clockwise crank rotation as negative angular speed.
-    const double engineDirection =
-        (m_engine != nullptr && m_engine->isSpinningCw()) ? -1.0 : 1.0;
-    m_vehicleMass.v_theta =
-        engineDirection * speed * std::sqrt(m_vehicleMass.m / m_vehicleMass.I);
-}
-
-double Simulator::getExternalVehicleSpeed() const {
-    if (m_vehicleMass.I <= 1e-9 || m_vehicleMass.m <= 0.0) return 0.0;
-    const double engineDirection =
-        (m_engine != nullptr && m_engine->isSpinningCw()) ? -1.0 : 1.0;
-    return engineDirection * m_vehicleMass.v_theta
-        * std::sqrt(m_vehicleMass.I / m_vehicleMass.m);
-}
-
 void Simulator::setExternalDrivenWheelSpeed(double wheelAngularSpeed) {
     if (m_vehicleMass.I <= 1e-9 || m_vehicleMass.m <= 0.0
         || m_transmission == nullptr || m_vehicle == nullptr) return;

@@ -96,12 +96,11 @@ namespace {
 
             double throttle = 0.0;
             int ignition = 1, starter = 0;
-            double loadTorque = 0.0;
-            int gear = -1;
+            double field4 = 0.0;
             double clutchPressure = 0.0;
             double vehicleSpeed = 0.0;
             const int fields = std::sscanf(buffer, "%lf %d %d %lf %lf %lf",
-                &throttle, &ignition, &starter, &gear, &clutchPressure, &vehicleSpeed);
+                &throttle, &ignition, &starter, &field4, &clutchPressure, &vehicleSpeed);
             if (fields < 3) continue;
 
             g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
@@ -110,13 +109,13 @@ namespace {
             // Six-field packets use Engine Simulator's own gearbox and clutch.
             // Four-field packets remain accepted for older Godot bridge builds.
             if (fields >= 6) {
-                g_godotGear = gear;
+                g_godotGear = static_cast<int>(field4);
                 g_godotClutchPressure = clutchPressure < 0.0 ? 0.0 : (clutchPressure > 1.0 ? 1.0 : clutchPressure);
                 g_godotVehicleSpeed = vehicleSpeed;
                 g_godotLoadTorque = 0.0;
             }
             else {
-                g_godotLoadTorque = fields >= 4 ? loadTorque : 0.0;
+                g_godotLoadTorque = fields >= 4 ? field4 : 0.0;
             }
             if (g_godotLoadForce != nullptr) g_godotLoadForce->setLoadTorque(g_godotLoadTorque);
             g_godotLastPacket = GetTickCount64();

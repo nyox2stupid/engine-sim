@@ -37,6 +37,13 @@ class Transmission {
             m_externalGearRatioActive = true;
         }
         inline void clearExternalGearRatio() { m_externalGearRatioActive = false; }
+        inline void setExternalMaxClutchTorque(double torque) {
+            if (torque > 0.0) {
+                m_externalMaxClutchTorque = torque;
+                m_externalMaxClutchTorqueActive = true;
+            }
+        }
+        inline void clearExternalMaxClutchTorque() { m_externalMaxClutchTorqueActive = false; }
         inline void setClutchPressure(double pressure) { m_clutchPressure = pressure; }
         inline double getClutchPressure() const { return m_clutchPressure; }
         // Torque delivered through the clutch to the gearbox, in N m.
@@ -60,6 +67,8 @@ class Transmission {
         double m_clutchPressure;
         double m_externalGearRatio;
         bool m_externalGearRatioActive;
+        double m_externalMaxClutchTorque;
+        bool m_externalMaxClutchTorqueActive;
 };
 
 #endif /* ATG_ENGINE_SIM_TRANSMISSION_H */

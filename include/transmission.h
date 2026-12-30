@@ -58,6 +58,8 @@ class Transmission {
         double *m_gearRatios;
         double m_maxClutchTorque;
         double m_clutchPressure;
+        double m_externalGearRatio;
+        bool m_externalGearRatioActive;
 };
 
 #endif /* ATG_ENGINE_SIM_TRANSMISSION_H */

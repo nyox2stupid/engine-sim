@@ -28,6 +28,7 @@ class Transmission {
         inline int getGear() const { return m_gear; }
         inline int getGearCount() const { return m_gearCount; }
         inline double getGearRatio() const {
+            if (m_gear == -2) return -m_gearRatios[0]; // Reverse uses first-gear reduction.
             return (m_gear >= 0 && m_gear < m_gearCount) ? m_gearRatios[m_gear] : 0.0;
         }
         inline void setClutchPressure(double pressure) { m_clutchPressure = pressure; }

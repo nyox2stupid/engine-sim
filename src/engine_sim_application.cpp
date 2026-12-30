@@ -145,8 +145,7 @@ namespace {
         // gear selection and clutch torque transfer.
         if (simulator->getTransmission() != nullptr) {
             Transmission *transmission = simulator->getTransmission();
-            if (g_godotGear < -1) g_godotGear = -1;
-            if (g_godotGear >= 0 && g_godotGear >= 32) g_godotGear = -1;
+            if (g_godotGear < -1 || g_godotGear >= transmission->getGearCount()) g_godotGear = -1;
             if (transmission->getGear() != g_godotGear) {
                 transmission->changeGear(g_godotGear);
             }

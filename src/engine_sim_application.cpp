@@ -115,8 +115,8 @@ namespace {
             g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
             g_godotIgnition = ignition != 0;
             g_godotStarter = starter != 0;
-            // Six-field packets use Engine Simulator's own gearbox and clutch.
-            // Four-field packets remain accepted for older Godot bridge builds.
+            // Ten-field packets synchronize Godot's active ratio, final drive, wheel radius,
+            // and clutch capacity. Older six- and four-field bridge packets remain accepted.
             if (fields >= 6) {
                 g_godotGear = static_cast<int>(field4);
                 g_godotClutchPressure = clutchPressure < 0.0 ? 0.0 : (clutchPressure > 1.0 ? 1.0 : clutchPressure);

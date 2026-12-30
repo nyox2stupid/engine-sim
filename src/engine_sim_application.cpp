@@ -102,8 +102,12 @@ namespace {
             double field4 = 0.0;
             double clutchPressure = 0.0;
             double wheelOmega = 0.0;
-            const int fields = std::sscanf(buffer, "%lf %d %d %lf %lf %lf",
-                &throttle, &ignition, &starter, &field4, &clutchPressure, &wheelOmega);
+            double gearRatio = 0.0;
+            double finalDriveRatio = 0.0;
+            double wheelRadius = 0.0;
+            const int fields = std::sscanf(buffer, "%lf %d %d %lf %lf %lf %lf %lf %lf",
+                &throttle, &ignition, &starter, &field4, &clutchPressure, &wheelOmega,
+                &gearRatio, &finalDriveRatio, &wheelRadius);
             if (fields < 3) continue;
 
             g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);

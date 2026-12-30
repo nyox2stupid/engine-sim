@@ -37,7 +37,7 @@ class Transmission {
         inline double getClutchTorque() const { return m_clutchConstraint.F_t[0][0]; }
         inline double getClutchOutputTorque() const {
             return (m_vehicle != nullptr)
-                ? getClutchTorque() * getGearRatio() * m_vehicle->getDiffRatio()
+                ? -getClutchTorque() * getGearRatio() * m_vehicle->getDiffRatio()
                 : 0.0;
         }
 

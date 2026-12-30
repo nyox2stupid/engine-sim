@@ -42,6 +42,9 @@ namespace {
     int g_godotGear = -1;
     double g_godotClutchPressure = 0.0;
     double g_godotWheelOmega = 0.0;
+    double g_godotGearRatio = 0.0;
+    double g_godotFinalDriveRatio = 0.0;
+    double g_godotWheelRadius = 0.0;
 
     class GodotLoadForce final : public atg_scs::ForceGenerator {
     public:

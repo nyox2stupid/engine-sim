@@ -145,12 +145,12 @@ namespace {
         // gear selection and clutch torque transfer.
         if (simulator->getTransmission() != nullptr) {
             Transmission *transmission = simulator->getTransmission();
-            if (g_godotGear < -1 || g_godotGear >= transmission->getGearCount()) g_godotGear = -1;
+            if (g_godotGear < -2 || g_godotGear >= transmission->getGearCount()) g_godotGear = -1;
             if (transmission->getGear() != g_godotGear) {
                 transmission->changeGear(g_godotGear);
             }
             transmission->setClutchPressure(g_godotClutchPressure);
-            if (g_godotGear >= 0) simulator->setExternalDrivenWheelSpeed(g_godotWheelOmega);
+            if (g_godotGear != -1) simulator->setExternalDrivenWheelSpeed(g_godotWheelOmega);
         }
     }
 

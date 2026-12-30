@@ -158,11 +158,17 @@ namespace {
         }
     }
 
-    void sendGodotBridgeTelemetry(Simulator *simulator, double outputTorque) {
+    void sendGodotBridgeTelemetry(Simulator *simulator) {
         if (g_godotBridgeSocket == INVALID_SOCKET || !g_godotBridgeHasPeer || simulator == nullptr) return;
+        const double engineTorque = (simulator->getTransmission() != nullptr)
+            ? simulator->getTransmission()->getClutchTorque()
+            : 0.0;
+        const double wheelTorque = (simulator->getTransmission() != nullptr)
+            ? simulator->getTransmission()->getClutchOutputTorque()
+            : 0.0;
         char response[128];
-        std::snprintf(response, sizeof(response), "%.2f %.3f",
-            simulator->getEngine()->getRpm(), outputTorque);
+        std::snprintf(response, sizeof(response), "%.2f %.3f %.3f",
+            simulator->getEngine()->getRpm(), engineTorque, wheelTorque);
         sendto(g_godotBridgeSocket, response, static_cast<int>(std::strlen(response)), 0,
             reinterpret_cast<const sockaddr *>(&g_godotBridgePeer), g_godotBridgePeerLength);
     }
@@ -457,10 +463,7 @@ void EngineSimApplication::process(float frame_dt) {
     m_performanceCluster->addAudioLatencySample(
         m_audioBuffer.offsetDelta(m_audioSource->GetCurrentWritePosition(), m_audioBuffer.m_writePointer) / (44100 * 0.1));
 
-    const double godotDriveTorque = (m_simulator->getTransmission() != nullptr)
-        ? m_simulator->getTransmission()->getClutchOutputTorque()
-        : 0.0;
-    sendGodotBridgeTelemetry(m_simulator, godotDriveTorque);
+    sendGodotBridgeTelemetry(m_simulator);
 }
 
 void EngineSimApplication::render() {

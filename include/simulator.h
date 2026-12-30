@@ -54,6 +54,10 @@ public:
     Vehicle *getVehicle() const { return m_vehicle; }
     atg_scs::RigidBodySystem *getSystem() { return m_system; }
 
+    // Synchronize Engine Simulator's equivalent vehicle body with the external vehicle.
+    void setExternalVehicleSpeed(double speed);
+    double getExternalVehicleSpeed() const;
+
     void setSimulationFrequency(int frequency) { m_simulationFrequency = frequency; }
     int getSimulationFrequency() const { return m_simulationFrequency; }
 

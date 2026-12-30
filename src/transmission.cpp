@@ -13,6 +13,8 @@ Transmission::Transmission() {
     m_rotatingMass = nullptr;
     m_vehicle = nullptr;
     m_clutchPressure = 0.0;
+    m_externalGearRatio = 0.0;
+    m_externalGearRatioActive = false;
 }
 
 Transmission::~Transmission() {

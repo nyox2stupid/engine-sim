@@ -8,31 +8,32 @@ UDP localhost port **27015** for Godot control packets.
 Send an ASCII datagram to 127.0.0.1:27015:
 
 ~~~text
-<throttle 0..1> <ignition 0|1> <starter 0|1> <clutch_load_torque_nm>
+<throttle 0..1> <ignition 0|1> <starter 0|1> <gear> <clutch_pressure 0..1> <vehicle_speed_m_s>
 ~~~
 
-Example: 0.65 1 0 42.5
+Gear is zero-based for forward gears (**0 = first gear**, **1 = second gear**,
+etc.); **-1 = neutral**. Clutch pressure is **0 = disengaged** and
+**1 = fully engaged**. Vehicle speed is signed in m/s along the car's forward
+axis.
 
-The fourth value is the signed reaction torque from Godot's clutch, in N·m.
-Positive torque loads the engine; negative torque back-drives it during engine
-braking/overrun. Three-field packets remain accepted for compatibility and apply
-zero external clutch load.
+Example: `0.65 1 0 2 0.85 12.4`
+
+Four-field packets from the older bridge remain accepted as
+`throttle ignition starter clutch_load_torque_nm`.
 
 The simulator replies to the sender with:
 
 ~~~text
-<rpm> <crankshaft_output_torque_nm>
+<rpm> <clutch_output_torque_nm>
 ~~~
 
-RPM is the Engine Simulator crankshaft speed. Output torque is reconstructed
-from the crankshaft's frame-averaged angular acceleration and inertia, with the
-external Godot clutch load and built-in dynamometer reaction added back. It is
-therefore the estimated torque available at the output crankshaft, not the
-filtered dyno sample.
+RPM is the Engine Simulator crankshaft speed. Torque is the reaction torque
+measured at the Engine Simulator clutch/gearbox connection, before Godot applies
+its final-drive and differential model.
 
 Godot must keep sending control packets. If no valid packet arrives for one
-second, the bridge clears the external clutch load and stops overriding the
-simulator's normal GUI controls.
+second, the bridge clears external loads and stops overriding the simulator's
+normal GUI controls.
 
 ## Godot 4 example
 
@@ -50,13 +51,17 @@ func send_engine_input(
     throttle: float,
     ignition: bool,
     starter: bool,
-    clutch_load_torque: float
+    gear: int,
+    clutch_pressure: float,
+    vehicle_speed: float
 ) -> void:
-    var packet := "%f %d %d %f" % [
+    var packet := "%f %d %d %d %f %f" % [
         clampf(throttle, 0.0, 1.0),
         int(ignition),
         int(starter),
-        clutch_load_torque
+        gear,
+        clampf(clutch_pressure, 0.0, 1.0),
+        vehicle_speed
     ]
     engine_udp.put_packet(packet.to_ascii_buffer())
 

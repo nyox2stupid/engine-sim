@@ -468,7 +468,10 @@ void EngineSimApplication::process(float frame_dt) {
     m_performanceCluster->addAudioLatencySample(
         m_audioBuffer.offsetDelta(m_audioSource->GetCurrentWritePosition(), m_audioBuffer.m_writePointer) / (44100 * 0.1));
 
-    sendGodotBridgeTelemetry(m_simulator, crankshaftOutputTorque);
+    const double godotDriveTorque = (m_simulator->getTransmission() != nullptr)
+        ? m_simulator->getTransmission()->getClutchTorque()
+        : 0.0;
+    sendGodotBridgeTelemetry(m_simulator, godotDriveTorque);
 }
 
 void EngineSimApplication::render() {

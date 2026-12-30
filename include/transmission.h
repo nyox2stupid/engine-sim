@@ -27,10 +27,18 @@ class Transmission {
         void changeGear(int newGear);
         inline int getGear() const { return m_gear; }
         inline int getGearCount() const { return m_gearCount; }
+        inline double getGearRatio() const {
+            return (m_gear >= 0 && m_gear < m_gearCount) ? m_gearRatios[m_gear] : 0.0;
+        }
         inline void setClutchPressure(double pressure) { m_clutchPressure = pressure; }
         inline double getClutchPressure() const { return m_clutchPressure; }
         // Torque delivered through the clutch to the gearbox, in N m.
         inline double getClutchTorque() const { return m_clutchConstraint.F_t[0][0]; }
+        inline double getClutchOutputTorque() const {
+            return (m_vehicle != nullptr)
+                ? getClutchTorque() * getGearRatio() * m_vehicle->getDiffRatio()
+                : 0.0;
+        }
 
     protected:
         atg_scs::ClutchConstraint m_clutchConstraint;

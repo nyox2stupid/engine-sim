@@ -380,8 +380,6 @@ void EngineSimApplication::process(float frame_dt) {
 
     const double avgFramerate = clamp(m_engine.GetAverageFramerate(), 30.0f, 1000.0f);
     const double frameDt = 1.0 / avgFramerate;
-    Crankshaft *outputCrankshaft = m_simulator->getEngine()->getOutputCrankshaft();
-    const double outputOmegaStart = outputCrankshaft->m_body.v_theta;
     m_simulator->startFrame(frameDt);
 
     auto proc_t0 = std::chrono::steady_clock::now();
@@ -391,17 +389,6 @@ void EngineSimApplication::process(float frame_dt) {
     }
 
     auto proc_t1 = std::chrono::steady_clock::now();
-    const double outputOmegaEnd = outputCrankshaft->m_body.v_theta;
-    const double simulationDt = frameDt * speed;
-    const double outputDirection = outputOmegaEnd >= 0.0 ? 1.0 : -1.0;
-    const double outputTorque = simulationDt > 0.0
-        ? outputDirection * outputCrankshaft->m_body.I
-            * (outputOmegaEnd - outputOmegaStart) / simulationDt + g_godotLoadTorque
-        : 0.0;
-    // The built-in dyno is still available in the original GUI. Add its
-    // reaction torque back as well so telemetry remains crankshaft output.
-    const double crankshaftOutputTorque = outputTorque + m_simulator->m_dyno.getTorque();
-
     m_simulator->endFrame();
 
     auto duration = proc_t1 - proc_t0;

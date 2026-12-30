@@ -57,10 +57,10 @@ void Transmission::addToSystem(
 }
 
 void Transmission::changeGear(int newGear) {
-    if (newGear < -1 || newGear >= m_gearCount) return;
+    if (newGear < -2 || newGear >= m_gearCount) return;
     else if (newGear != -1) {
         const double m_car = m_vehicle->getMass();
-        const double gear_ratio = m_gearRatios[newGear];
+        const double gear_ratio = newGear == -2 ? -m_gearRatios[0] : m_gearRatios[newGear];
         const double diff_ratio = m_vehicle->getDiffRatio();
         const double tire_radius = m_vehicle->getTireRadius();
         const double f = tire_radius / (diff_ratio * gear_ratio);

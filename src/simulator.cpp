@@ -76,7 +76,7 @@ void Simulator::setExternalDrivenWheelSpeed(double wheelAngularSpeed) {
         || m_transmission == nullptr || m_vehicle == nullptr) return;
     const double engineDirection =
         (m_engine != nullptr && m_engine->isSpinningCw()) ? -1.0 : 1.0;
-    m_vehicleMass.v_theta = engineDirection * std::abs(wheelAngularSpeed)
+    m_vehicleMass.v_theta = engineDirection * -wheelAngularSpeed
         * m_transmission->getGearRatio() * m_vehicle->getDiffRatio();
 }
 

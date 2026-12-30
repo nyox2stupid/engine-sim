@@ -45,6 +45,7 @@ namespace {
     double g_godotGearRatio = 0.0;
     double g_godotFinalDriveRatio = 0.0;
     double g_godotWheelRadius = 0.0;
+    double g_godotMaxClutchTorque = 0.0;
 
     class GodotLoadForce final : public atg_scs::ForceGenerator {
     public:
@@ -105,9 +106,10 @@ namespace {
             double gearRatio = 0.0;
             double finalDriveRatio = 0.0;
             double wheelRadius = 0.0;
-            const int fields = std::sscanf(buffer, "%lf %d %d %lf %lf %lf %lf %lf %lf",
+            double maxClutchTorque = 0.0;
+            const int fields = std::sscanf(buffer, "%lf %d %d %lf %lf %lf %lf %lf %lf %lf",
                 &throttle, &ignition, &starter, &field4, &clutchPressure, &wheelOmega,
-                &gearRatio, &finalDriveRatio, &wheelRadius);
+                &gearRatio, &finalDriveRatio, &wheelRadius, &maxClutchTorque);
             if (fields < 3) continue;
 
             g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
@@ -124,6 +126,7 @@ namespace {
                     g_godotFinalDriveRatio = finalDriveRatio;
                     g_godotWheelRadius = wheelRadius;
                 }
+                if (fields >= 10 && maxClutchTorque > 0.0) g_godotMaxClutchTorque = maxClutchTorque;
                 g_godotLoadTorque = 0.0;
             }
             else {
@@ -163,6 +166,7 @@ namespace {
             Transmission *transmission = simulator->getTransmission();
             Vehicle *vehicle = simulator->getVehicle();
             if (g_godotGearRatio != 0.0) transmission->setExternalGearRatio(g_godotGearRatio);
+            if (g_godotMaxClutchTorque > 0.0) transmission->setExternalMaxClutchTorque(g_godotMaxClutchTorque);
             if (vehicle != nullptr && g_godotFinalDriveRatio > 0.0 && g_godotWheelRadius > 0.0) {
                 vehicle->setExternalDrivetrain(g_godotFinalDriveRatio, g_godotWheelRadius);
             }

@@ -119,6 +119,11 @@ namespace {
                 g_godotGear = static_cast<int>(field4);
                 g_godotClutchPressure = clutchPressure < 0.0 ? 0.0 : (clutchPressure > 1.0 ? 1.0 : clutchPressure);
                 g_godotWheelOmega = wheelOmega;
+                if (fields >= 9 && gearRatio != 0.0 && finalDriveRatio > 0.0 && wheelRadius > 0.0) {
+                    g_godotGearRatio = gearRatio;
+                    g_godotFinalDriveRatio = finalDriveRatio;
+                    g_godotWheelRadius = wheelRadius;
+                }
                 g_godotLoadTorque = 0.0;
             }
             else {

@@ -28,9 +28,15 @@ class Transmission {
         inline int getGear() const { return m_gear; }
         inline int getGearCount() const { return m_gearCount; }
         inline double getGearRatio() const {
+            if (m_externalGearRatioActive) return m_externalGearRatio;
             if (m_gear == -2) return -m_gearRatios[0]; // Reverse uses first-gear reduction.
             return (m_gear >= 0 && m_gear < m_gearCount) ? m_gearRatios[m_gear] : 0.0;
         }
+        inline void setExternalGearRatio(double ratio) {
+            m_externalGearRatio = ratio;
+            m_externalGearRatioActive = true;
+        }
+        inline void clearExternalGearRatio() { m_externalGearRatioActive = false; }
         inline void setClutchPressure(double pressure) { m_clutchPressure = pressure; }
         inline double getClutchPressure() const { return m_clutchPressure; }
         // Torque delivered through the clutch to the gearbox, in N m.

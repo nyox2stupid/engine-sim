@@ -161,6 +161,11 @@ namespace {
         // gear selection and clutch torque transfer.
         if (simulator->getTransmission() != nullptr) {
             Transmission *transmission = simulator->getTransmission();
+            Vehicle *vehicle = simulator->getVehicle();
+            if (g_godotGearRatio != 0.0) transmission->setExternalGearRatio(g_godotGearRatio);
+            if (vehicle != nullptr && g_godotFinalDriveRatio > 0.0 && g_godotWheelRadius > 0.0) {
+                vehicle->setExternalDrivetrain(g_godotFinalDriveRatio, g_godotWheelRadius);
+            }
             if (g_godotGear < -2 || g_godotGear >= transmission->getGearCount()) g_godotGear = -1;
             if (transmission->getGear() != g_godotGear) {
                 transmission->changeGear(g_godotGear);

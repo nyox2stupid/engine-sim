@@ -98,9 +98,9 @@ namespace {
             int ignition = 1, starter = 0;
             double field4 = 0.0;
             double clutchPressure = 0.0;
-            double vehicleSpeed = 0.0;
+            double wheelOmega = 0.0;
             const int fields = std::sscanf(buffer, "%lf %d %d %lf %lf %lf",
-                &throttle, &ignition, &starter, &field4, &clutchPressure, &vehicleSpeed);
+                &throttle, &ignition, &starter, &field4, &clutchPressure, &wheelOmega);
             if (fields < 3) continue;
 
             g_godotThrottle = throttle < 0.0 ? 0.0 : (throttle > 1.0 ? 1.0 : throttle);
@@ -111,7 +111,7 @@ namespace {
             if (fields >= 6) {
                 g_godotGear = static_cast<int>(field4);
                 g_godotClutchPressure = clutchPressure < 0.0 ? 0.0 : (clutchPressure > 1.0 ? 1.0 : clutchPressure);
-                g_godotWheelOmega = vehicleSpeed;
+                g_godotWheelOmega = wheelOmega;
                 g_godotLoadTorque = 0.0;
             }
             else {
@@ -132,6 +132,10 @@ namespace {
             g_godotBridgeActive = false;
             g_godotLoadTorque = 0.0;
             if (g_godotLoadForce != nullptr) g_godotLoadForce->setLoadTorque(0.0);
+            if (simulator->getTransmission() != nullptr) {
+                simulator->getTransmission()->changeGear(-1);
+                simulator->getTransmission()->setClutchPressure(0.0);
+            }
         }
         if (!g_godotBridgeActive) {
             simulator->getEngine()->clearExternalThrottleOverride();
@@ -141,7 +145,7 @@ namespace {
         simulator->getEngine()->setExternalThrottleOverride(1.0 - g_godotThrottle);
         simulator->getEngine()->getIgnitionModule()->m_enabled = g_godotIgnition;
         simulator->m_starterMotor.m_enabled = g_godotStarter;
-        // Godot supplies the real vehicle speed, while Engine Simulator owns
+        // Godot supplies driven-wheel speed, while Engine Simulator owns
         // gear selection and clutch torque transfer.
         if (simulator->getTransmission() != nullptr) {
             Transmission *transmission = simulator->getTransmission();

@@ -50,6 +50,9 @@ class Vehicle {
         double m_tireRadius;
         double m_travelledDistance;
         double m_rollingResistance;
+        double m_externalDiffRatio = 0.0;
+        double m_externalTireRadius = 0.0;
+        bool m_externalDrivetrainActive = false;
 };
 
 #endif /* ATG_ENGINE_SIM_VEHICLE_H */

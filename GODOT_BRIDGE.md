@@ -23,12 +23,13 @@ Four-field packets from the older bridge remain accepted as
 The simulator replies to the sender with:
 
 ~~~text
-<rpm> <wheel_output_torque_nm>
+<rpm> <engine_clutch_torque_nm> <wheel_output_torque_nm>
 ~~~
 
-RPM is the Engine Simulator crankshaft speed. Torque is measured at the clutch/gearbox connection and multiplied by the
-selected Engine Simulator gear ratio and differential ratio. It is the combined
-rear-axle torque; Godot applies its differential split and tire forces.
+RPM is the Engine Simulator crankshaft speed. The second value is engine-side
+clutch torque; the third is that torque multiplied by the selected Engine
+Simulator gear ratio and differential ratio. Godot uses the wheel-side torque
+for its rear tires and retains the engine-side value for engine telemetry.
 
 Godot must keep sending control packets. If no valid packet arrives for one
 second, the bridge clears external loads and stops overriding the simulator's

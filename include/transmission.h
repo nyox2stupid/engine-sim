@@ -28,6 +28,8 @@ class Transmission {
         inline int getGear() const { return m_gear; }
         inline void setClutchPressure(double pressure) { m_clutchPressure = pressure; }
         inline double getClutchPressure() const { return m_clutchPressure; }
+        // Torque delivered through the clutch to the gearbox, in N m.
+        inline double getClutchTorque() const { return -m_clutchConstraint.F_t[0][0]; }
 
     protected:
         atg_scs::ClutchConstraint m_clutchConstraint;
